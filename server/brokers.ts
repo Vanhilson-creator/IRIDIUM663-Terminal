@@ -85,18 +85,30 @@ function maskKey(key?: string): string | undefined {
 }
 
 // Strict SSRF check for IBKR Client Portal Gateway URL
+/**
+ * Blocks cloud-metadata / link-local targets, including IPv6 and IPv4-mapped forms
+ * (e.g. [::ffff:a9fe:a9fe]) that a simple startsWith('169.254.') check would miss.
+ */
+function isRestrictedHost(rawHost: string): boolean {
+  const host = rawHost.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  if (host === 'metadata.google.internal' || host === 'metadata' || host === 'instance-data') return true;
+  if (/^169\.254\./.test(host)) return true;
+  if (/^(0+:)*:?ffff:(169\.254\.|a9fe:)/.test(host) || /^::ffff:(169\.254\.|a9fe:)/.test(host)) return true;
+  if (/^fe[89ab][0-9a-f]?:/.test(host)) return true; // IPv6 link-local fe80::/10
+  if (host === 'fd00:ec2::254') return true; // AWS IPv6 metadata
+  return false;
+}
+
 export function validateIbkrGatewayUrl(rawUrl: string): { valid: boolean; normalized?: string; error?: string } {
   try {
     const parsed = new URL(rawUrl.trim());
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
       return { valid: false, error: 'Gateway URL must use http:// or https://' };
     }
-    const host = parsed.hostname.toLowerCase();
-    if (
-      host === '169.254.169.254' ||
-      host.startsWith('169.254.') ||
-      host === 'metadata.google.internal'
-    ) {
+    if (parsed.username || parsed.password) {
+      return { valid: false, error: 'Gateway URL must not contain embedded credentials' };
+    }
+    if (isRestrictedHost(parsed.hostname)) {
       return { valid: false, error: 'Blocked restricted metadata address' };
     }
     const allowedPorts = new Set(['5000', '5001', '7496', '7497', '4001', '4002', '']);
@@ -123,14 +135,16 @@ export function validateRithmicBridgeUrl(rawUrl: string): {
     if (!['http:', 'https:', 'ws:', 'wss:'].includes(parsed.protocol)) {
       return { valid: false, error: 'Bridge URL must use http://, https://, ws://, or wss://' };
     }
-    const host = parsed.hostname.toLowerCase();
-    if (
-      host === '169.254.169.254' ||
-      host.startsWith('169.254.') ||
-      host === 'metadata.google.internal'
-    ) {
+    if (parsed.username || parsed.password) {
+      return { valid: false, error: 'Bridge URL must not contain embedded credentials' };
+    }
+    if (isRestrictedHost(parsed.hostname)) {
       return { valid: false, error: 'Blocked restricted metadata address' };
     }
+    // The server talks to bridges with fetch(), which only supports http(s):
+    // map ws:// -> http:// and wss:// -> https:// instead of failing later at runtime.
+    if (parsed.protocol === 'ws:') parsed.protocol = 'http:';
+    if (parsed.protocol === 'wss:') parsed.protocol = 'https:';
     return { valid: true, normalized: parsed.toString().replace(/\/$/, '') };
   } catch {
     return { valid: false, error: 'Invalid Rithmic bridge URL format' };
@@ -546,8 +560,24 @@ export class BrokerManager {
     return Number((this.simCash + spotMktValue + futuresUnrealized).toFixed(2));
   }
 
+  /** True when orders go to an external broker account rather than the built-in paper engine. */
+  private isRealBrokerActive(): boolean {
+    return (
+      this.activeProvider === 'ALPACA_PAPER' ||
+      this.activeProvider === 'ALPACA_LIVE' ||
+      this.activeProvider === 'IBKR_GATEWAY' ||
+      this.activeProvider === 'OANDA_PRACTICE' ||
+      this.activeProvider === 'OANDA_LIVE' ||
+      this.activeProvider === 'EXNESS_MT5' ||
+      this.activeProvider === 'AVA_FUTURES'
+    );
+  }
+
   private evaluatePaperGuardrails() {
     this.simGuardrails.lastCheckedAt = Date.now();
+    // These guardrails track SIMULATED equity. Never let a simulator breach auto-flatten
+    // (or lock out) a real broker account that happens to be connected.
+    if (this.isRealBrokerActive()) return;
     if (!this.simGuardrails.enabled || this.simGuardrails.lockedOut) return;
 
     const eq = this.computeSimEquitySync();
@@ -572,7 +602,11 @@ export class BrokerManager {
       this.simGuardrails.lockedOut = true;
       this.simGuardrails.lockReason = breachReason;
       if (this.simGuardrails.autoFlattenOnBreach) {
-        void this.flattenAllPositions();
+        this.flattenAllPositions().catch((err) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          this.lastError = `Auto-flatten failed: ${msg}`;
+          console.error('[guardrails] auto-flatten failed:', msg);
+        });
       }
     }
   }
@@ -1090,36 +1124,42 @@ export class BrokerManager {
       if (!pos || pos.qty === 0) {
         throw new Error(`No open IBKR position matching ${upper}`);
       }
-      return this.placeOrder({
-        symbol: upper,
-        side: pos.side === 'LONG' ? 'SELL' : 'BUY',
-        qty: pos.qty,
-        orderType: 'MARKET',
-        algoId: 'MANUAL-CLOSE',
-        liveConfirmed: true,
-      });
+      return this.placeOrder(
+        {
+          symbol: upper,
+          side: pos.side === 'LONG' ? 'SELL' : 'BUY',
+          qty: pos.qty,
+          orderType: 'MARKET',
+          algoId: 'MANUAL-CLOSE',
+        },
+        { internalClose: true }
+      );
     }
 
     const pos = this.simPositions.get(upper);
     if (!pos || pos.qty === 0) {
       throw new Error(`No open paper position for ${upper}`);
     }
-    return this.placeOrder({
-      symbol: upper,
-      side: pos.qty > 0 ? 'SELL' : 'BUY',
-      qty: Math.abs(pos.qty),
-      orderType: 'MARKET',
-      algoId: 'MANUAL-CLOSE',
-    });
+    return this.placeOrder(
+      {
+        symbol: upper,
+        side: pos.qty > 0 ? 'SELL' : 'BUY',
+        qty: Math.abs(pos.qty),
+        orderType: 'MARKET',
+        algoId: 'MANUAL-CLOSE',
+      },
+      { internalClose: true }
+    );
   }
 
   public async flattenAllPositions(): Promise<OrderRecord[]> {
     if (this.activeProvider === 'ALPACA_PAPER' || this.activeProvider === 'ALPACA_LIVE') {
-      await fetch(`${this.getAlpacaBaseUrl()}/v2/positions?cancel_orders=true`, {
+      const flatResp = await fetch(`${this.getAlpacaBaseUrl()}/v2/positions?cancel_orders=true`, {
         method: 'DELETE',
         headers: this.getAlpacaHeaders(),
         signal: AbortSignal.timeout(8000),
       });
+      if (!flatResp.ok) throw new Error(`Alpaca flatten failed (HTTP ${flatResp.status})`);
       return [];
     }
 
@@ -1129,22 +1169,30 @@ export class BrokerManager {
           ? this.creds.exnessBridgeUrl
           : this.creds.avaBridgeUrl;
       if (!base) throw new Error('Companion MT5 bridge URL is not configured.');
-      await fetch(`${base}/positions/flatten`, {
+      const flatResp = await fetch(`${base}/positions/flatten`, {
         method: 'POST',
         headers: this.getBridgeHeaders(),
         signal: AbortSignal.timeout(8000),
       });
+      if (!flatResp.ok) throw new Error(`${this.activeProvider} flatten failed (HTTP ${flatResp.status})`);
       return [];
     }
 
     if (this.isOandaProvider() || this.activeProvider === 'IBKR_GATEWAY') {
       const positions = await this.getPositions();
       const closed: OrderRecord[] = [];
+      const failed: string[] = [];
       for (const p of positions) {
         const ord = await this.closePosition(p.symbol).catch(() => null);
         if (ord) closed.push(ord);
+        else failed.push(p.symbol);
       }
-      await this.cancelAllWorkingOrders().catch(() => {});
+      const cancelOk = await this.cancelAllWorkingOrders().then(() => true).catch(() => false);
+      if (failed.length > 0 || !cancelOk) {
+        throw new Error(
+          `Flatten incomplete. Could not close: ${failed.join(', ') || 'none'}${cancelOk ? '' : '; could not cancel all working orders'}. Check your broker platform immediately.`
+        );
+      }
       return closed;
     }
 
@@ -2090,7 +2138,10 @@ export class BrokerManager {
     return [...this.simOrders].sort((a, b) => b.timestamp - a.timestamp);
   }
 
-  public async placeOrder(input: PlaceOrderInput): Promise<OrderRecord> {
+  public async placeOrder(
+    input: PlaceOrderInput,
+    opts: { internalClose?: boolean } = {}
+  ): Promise<OrderRecord> {
     const symbol = input.symbol.toUpperCase();
 
     // Enforce explicit pre-trade live confirmation on real-money adapters
@@ -2101,10 +2152,19 @@ export class BrokerManager {
       (this.activeProvider === 'EXNESS_MT5' && !/trial|demo/i.test(this.creds.exnessServer)) ||
       (this.activeProvider === 'AVA_FUTURES' && !/demo|paper/i.test(this.creds.avaPlatform));
 
-    if (isLiveBroker && input.liveConfirmed !== true && input.algoId !== 'MANUAL-CLOSE') {
-      throw new Error(
-        `LIVE ACCOUNT SAFETY: Confirm live execution before transmitting ${input.side} ${input.qty} ${symbol} to ${this.activeProvider}.`
-      );
+    // `internalClose` can only be set by server-side code (closePosition); it is NOT derived
+    // from request data, so a client cannot skip confirmation by sending a magic algoId.
+    if (isLiveBroker && !opts.internalClose) {
+      if (process.env.ALLOW_LIVE_TRADING !== 'true') {
+        throw new Error(
+          'LIVE TRADING DISABLED: set ALLOW_LIVE_TRADING=true in your .env and restart to allow new orders on real-money accounts. (Closing/flattening positions is always allowed.)'
+        );
+      }
+      if (input.liveConfirmed !== true) {
+        throw new Error(
+          `LIVE ACCOUNT SAFETY: Confirm live execution before transmitting ${input.side} ${input.qty} ${symbol} to ${this.activeProvider}.`
+        );
+      }
     }
 
     if (this.activeProvider === 'ALPACA_PAPER' || this.activeProvider === 'ALPACA_LIVE') {

@@ -82,7 +82,7 @@ Edge:
 6. PASSWORD & AUTO-LOCK SECURITY
 ----------------------------------------------------------------
 - First launch: You will see the FIRST-RUN SECURITY SETUP screen.
-  Choose a master password (minimum 6 characters).
+  Choose a master password (minimum 12 characters).
 - Your password is hashed on your local server using salted
   scrypt encryption and saved in:  data\auth-lock.json
 - Optional override: You can also set TERMINAL_PASSWORD=YourPass
@@ -101,6 +101,10 @@ Edge:
     Click "LOCK" in the top bar -> "CHANGE MASTER PASSWORD".
 - Brute-force protection:
     5 consecutive wrong passwords lock login for 5 minutes.
+- Network exposure: the server listens on this PC only (127.0.0.1).
+  Other devices cannot reach it unless you set HOST in ".env".
+- Live trading: new orders on LIVE broker accounts stay blocked until you
+  set ALLOW_LIVE_TRADING=true in ".env" and restart. Practice/paper is unaffected.
 
 
 ----------------------------------------------------------------

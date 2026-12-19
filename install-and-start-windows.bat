@@ -18,6 +18,12 @@ if %errorlevel% neq 0 (
 
 for /f "tokens=*" %%v in ('node -v') do set NODEVER=%%v
 echo [OK] Found Node.js %NODEVER%
+node -e "process.exit(parseInt(process.versions.node)>=20?0:1)"
+if %errorlevel% neq 0 (
+    echo [ERROR] Node.js 20 or newer is required. Install the current LTS from https://nodejs.org/
+    pause
+    exit /b 1
+)
 
 if not exist ".env" (
     if exist ".env.example" (

@@ -224,7 +224,7 @@ service cloud.firestore {
         allow delete: if isValidId(userId) && isValidId(entryId) && isVerifiedOwner(userId);
       }
 
-      // Compact backtest archive (immutable snapshots after creation)
+      // Compact backtest archive (snapshots cannot be edited after creation; owner may delete)
       match /backtests/{runId} {
         allow get: if isValidId(userId) && isValidId(runId) && isOwner(userId);
         allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
@@ -260,7 +260,7 @@ service cloud.firestore {
         allow delete: if isValidId(userId) && isValidId(accountId) && isVerifiedOwner(userId);
       }
 
-      // Paper ledger events (immutable append-only audit trail)
+      // Paper ledger events (immutable, append-only audit trail: no update AND no delete)
       match /ledger/{ledgerId} {
         allow get: if isValidId(userId) && isValidId(ledgerId) && isOwner(userId);
         allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
@@ -269,7 +269,7 @@ service cloud.firestore {
           && isValidLedgerEvent(incoming(), userId)
           && incoming().createdAt == request.time;
         allow update: if false;
-        allow delete: if isValidId(userId) && isValidId(ledgerId) && isVerifiedOwner(userId);
+        allow delete: if false;
       }
     }
   }

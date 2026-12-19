@@ -11,6 +11,45 @@ import { TerminalAuthManager } from './server/auth';
 import type { BrokerProvider } from './src/types/quant';
 
 const PORT = Number(process.env.PORT || 3000);
+// Bind to loopback by default so the terminal is NOT reachable from other devices on your network.
+// Set HOST=0.0.0.0 only when you deliberately deploy behind an HTTPS reverse proxy.
+const HOST = (process.env.HOST || '127.0.0.1').trim();
+
+function envNumber(name: string, fallback: number): number {
+  const v = Number(process.env[name]);
+  return Number.isFinite(v) && v > 0 ? v : fallback;
+}
+
+// Server-side order limits (tune these in .env to your own risk tolerance).
+const MAX_ORDER_QTY = envNumber('MAX_ORDER_QTY', 100_000);
+const MAX_ORDERS_PER_MINUTE = envNumber('MAX_ORDERS_PER_MINUTE', 30);
+const MAX_SSE_CLIENTS = envNumber('MAX_SSE_CLIENTS', 50);
+// algoIds the server reserves for itself; clients may not send them.
+const RESERVED_ALGO_IDS = new Set(['MANUAL-CLOSE']);
+const CLIENT_ORDER_ID_REGEX = /^[A-Za-z0-9_\-]{8,64}$/;
+const DUPLICATE_ORDER_WINDOW_MS = 1000;
+const CLIENT_ORDER_ID_TTL_MS = 5 * 60 * 1000;
+
+type AsyncRoute = (req: express.Request, res: express.Response) => Promise<unknown>;
+/** Express 4 does not catch rejected promises; this forwards them to the error middleware. */
+const asyncHandler =
+  (fn: AsyncRoute): express.RequestHandler =>
+  (req, res, next) => {
+    fn(req, res).catch(next);
+  };
+
+function optionalPositiveNumber(v: unknown): number | undefined {
+  if (v === undefined || v === null) return undefined;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
+}
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[server] unhandled promise rejection:', reason instanceof Error ? reason.message : reason);
+});
+process.on('uncaughtException', (err) => {
+  console.error('[server] uncaught exception:', err.message);
+});
 const SYMBOL_REGEX = /^[A-Z0-9.\-]{1,14}$/;
 const VALID_TIMEFRAMES = new Set(['1D', '1H', '15M']);
 const VALID_PROVIDERS = new Set<BrokerProvider>([
@@ -28,9 +67,27 @@ const VALID_PROVIDERS = new Set<BrokerProvider>([
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
-  app.use((_req, res, next) => {
+  // Only trust X-Forwarded-For when you run behind your own reverse proxy (TRUST_PROXY=true or a hop count).
+  const trustProxy = (process.env.TRUST_PROXY || '').trim();
+  if (trustProxy === 'true') app.set('trust proxy', 1);
+  else if (/^\d+$/.test(trustProxy)) app.set('trust proxy', Number(trustProxy));
+
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+    if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
+    if (process.env.NODE_ENV === 'production') {
+      // Report-only so it can never break the app; check the browser console, then tighten and enforce.
+      res.setHeader(
+        'Content-Security-Policy-Report-Only',
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+          "font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; " +
+          "connect-src 'self' https://*.googleapis.com https://*.firebaseapp.com; " +
+          "frame-src https://*.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+      );
+    }
     next();
   });
   app.use(express.json({ limit: '512kb' }));
@@ -39,8 +96,20 @@ async function startServer() {
   const broker = new BrokerManager();
   const sseClients = new Set<express.Response>();
 
-  const getClientKey = (req: express.Request) =>
-    String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'local').split(',')[0].trim();
+  // req.ip honours 'trust proxy' only when explicitly enabled; the raw header is client-controlled.
+  const getClientKey = (req: express.Request) => req.ip || req.socket.remoteAddress || 'local';
+
+  // Short-lived memory of recent orders: explicit idempotency keys + double-click protection.
+  const recentClientOrderIds = new Map<string, { at: number; promise: Promise<unknown> }>();
+  const recentOrderFingerprints = new Map<string, number>();
+  const orderTimestamps: number[] = [];
+  const allowOrderNow = () => {
+    const now = Date.now();
+    while (orderTimestamps.length > 0 && now - orderTimestamps[0] > 60_000) orderTimestamps.shift();
+    if (orderTimestamps.length >= MAX_ORDERS_PER_MINUTE) return false;
+    orderTimestamps.push(now);
+    return true;
+  };
 
   // Terminal Authentication Routes (server-side scrypt hash + Bearer token in memory)
   app.get('/api/auth/status', (req, res) => {
@@ -114,7 +183,11 @@ async function startServer() {
     if (sseClients.size === 0) return;
     const payload = `data: ${JSON.stringify({ type: 'quotes', ticks, ts: Date.now() })}\n\n`;
     for (const res of sseClients) {
-      res.write(payload);
+      try {
+        res.write(payload);
+      } catch {
+        sseClients.delete(res);
+      }
     }
   }, 900);
 
@@ -169,6 +242,10 @@ async function startServer() {
 
   // Live L1 Quote Stream (SSE)
   app.get('/api/stream/quotes', (req, res) => {
+    if (sseClients.size >= MAX_SSE_CLIENTS) {
+      res.status(503).json({ error: 'Too many open quote streams' });
+      return;
+    }
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Connection', 'keep-alive');
@@ -184,10 +261,10 @@ async function startServer() {
   });
 
   // Broker Status, Connect, Positions, Orders, & Paper Funding
-  app.get('/api/broker/status', async (_req, res) => {
+  app.get('/api/broker/status', asyncHandler(async (_req, res) => {
     const status = await broker.getStatus();
     res.json(status);
-  });
+  }));
 
   app.post('/api/broker/connect', async (req, res) => {
     const body = req.body ?? {};
@@ -261,15 +338,19 @@ async function startServer() {
       const sym = typeof item?.symbol === 'string' ? item.symbol.toUpperCase().trim() : '';
       const last = Number(item?.last);
       if (!SYMBOL_REGEX.test(sym) || !Number.isFinite(last) || last <= 0) continue;
+      const bid = optionalPositiveNumber(item?.bid);
+      const ask = optionalPositiveNumber(item?.ask);
+      if ((bid !== undefined && bid <= 0) || (ask !== undefined && ask <= 0)) continue;
+      if (bid !== undefined && ask !== undefined && bid > ask) continue; // crossed market = bad tick
       sanitized.push({
         symbol: sym,
         last,
-        bid: item?.bid !== undefined ? Number(item.bid) : undefined,
-        ask: item?.ask !== undefined ? Number(item.ask) : undefined,
-        bidSize: item?.bidSize !== undefined ? Number(item.bidSize) : undefined,
-        askSize: item?.askSize !== undefined ? Number(item.askSize) : undefined,
-        volume: item?.volume !== undefined ? Number(item.volume) : undefined,
-        vwap: item?.vwap !== undefined ? Number(item.vwap) : undefined,
+        bid,
+        ask,
+        bidSize: optionalPositiveNumber(item?.bidSize),
+        askSize: optionalPositiveNumber(item?.askSize),
+        volume: optionalPositiveNumber(item?.volume),
+        vwap: optionalPositiveNumber(item?.vwap),
       });
     }
     if (sanitized.length === 0) {
@@ -389,10 +470,10 @@ async function startServer() {
     }
   });
 
-  app.get('/api/broker/positions', async (_req, res) => {
+  app.get('/api/broker/positions', asyncHandler(async (_req, res) => {
     const positions = await broker.getPositions();
     res.json({ positions });
-  });
+  }));
 
   app.post('/api/broker/positions/flatten', async (_req, res) => {
     try {
@@ -417,10 +498,10 @@ async function startServer() {
     }
   });
 
-  app.get('/api/broker/orders', async (_req, res) => {
+  app.get('/api/broker/orders', asyncHandler(async (_req, res) => {
     const orders = await broker.getOrders();
     res.json({ orders });
-  });
+  }));
 
   app.delete('/api/broker/orders/:id', async (req, res) => {
     const orderId = String(req.params.id || '').slice(0, 64);
@@ -472,10 +553,19 @@ async function startServer() {
     const stopPrice = body.stopPrice !== undefined ? Number(body.stopPrice) : undefined;
     const stopLossPrice = body.stopLossPrice !== undefined ? Number(body.stopLossPrice) : undefined;
     const takeProfitPrice = body.takeProfitPrice !== undefined ? Number(body.takeProfitPrice) : undefined;
-    const algoId = typeof body.algoId === 'string' ? body.algoId.slice(0, 48) : undefined;
+    const algoId = typeof body.algoId === 'string' ? body.algoId.trim().slice(0, 48) : undefined;
+    const clientOrderId = typeof body.clientOrderId === 'string' ? body.clientOrderId : undefined;
 
     if (!SYMBOL_REGEX.test(symbol)) {
       res.status(400).json({ error: 'Invalid ticker symbol' });
+      return;
+    }
+    if (algoId && RESERVED_ALGO_IDS.has(algoId.toUpperCase())) {
+      res.status(400).json({ error: 'algoId is reserved for server use' });
+      return;
+    }
+    if (clientOrderId !== undefined && !CLIENT_ORDER_ID_REGEX.test(clientOrderId)) {
+      res.status(400).json({ error: 'clientOrderId must be 8-64 chars of A-Z a-z 0-9 _ -' });
       return;
     }
     if (side !== 'BUY' && side !== 'SELL') {
@@ -486,8 +576,10 @@ async function startServer() {
       res.status(400).json({ error: 'Invalid orderType' });
       return;
     }
-    if (!Number.isFinite(qty) || qty <= 0 || qty > 1_000_000) {
-      res.status(400).json({ error: 'Quantity must be a positive finite number' });
+    if (!Number.isFinite(qty) || qty <= 0 || qty > MAX_ORDER_QTY) {
+      res.status(400).json({
+        error: `Quantity must be a positive number no greater than ${MAX_ORDER_QTY.toLocaleString()} (MAX_ORDER_QTY)`,
+      });
       return;
     }
     if (limitPrice !== undefined && (!Number.isFinite(limitPrice) || limitPrice <= 0)) {
@@ -519,21 +611,56 @@ async function startServer() {
       return;
     }
 
+    const now = Date.now();
+    for (const [k, v] of recentClientOrderIds) if (now - v.at > CLIENT_ORDER_ID_TTL_MS) recentClientOrderIds.delete(k);
+    for (const [k, v] of recentOrderFingerprints) if (now - v > DUPLICATE_ORDER_WINDOW_MS) recentOrderFingerprints.delete(k);
+
+    // 1) Explicit idempotency key: a retry with the same clientOrderId returns the original result.
+    if (clientOrderId) {
+      const prior = recentClientOrderIds.get(clientOrderId);
+      if (prior) {
+        try {
+          res.json({ order: await prior.promise, duplicate: true });
+        } catch (err) {
+          res.status(400).json({ error: err instanceof Error ? err.message : 'Order execution error' });
+        }
+        return;
+      }
+    } else if (!algoId) {
+      // 2) Manual orders without a key: block an identical order repeated within 1s (double-click).
+      const fp = [symbol, side, orderType, qty, limitPrice ?? '', stopPrice ?? ''].join('|');
+      if (recentOrderFingerprints.has(fp)) {
+        res.status(409).json({ error: 'Duplicate order blocked (identical order within 1 second)' });
+        return;
+      }
+      recentOrderFingerprints.set(fp, now);
+    }
+
+    if (!allowOrderNow()) {
+      res.status(429).json({ error: `Order rate limit reached (${MAX_ORDERS_PER_MINUTE}/minute)` });
+      return;
+    }
+
+    const orderPromise = broker.placeOrder({
+      symbol,
+      side,
+      qty,
+      orderType,
+      limitPrice,
+      stopPrice,
+      algoId,
+      stopLossPrice,
+      takeProfitPrice,
+      assetClass,
+      conid,
+      liveConfirmed,
+    });
+    if (clientOrderId) {
+      recentClientOrderIds.set(clientOrderId, { at: now, promise: orderPromise });
+      orderPromise.catch(() => recentClientOrderIds.delete(clientOrderId)); // failed orders may be retried
+    }
     try {
-      const order = await broker.placeOrder({
-        symbol,
-        side,
-        qty,
-        orderType,
-        limitPrice,
-        stopPrice,
-        algoId,
-        stopLossPrice,
-        takeProfitPrice,
-        assetClass,
-        conid,
-        liveConfirmed,
-      });
+      const order = await orderPromise;
       res.json({ order });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Order execution error' });
@@ -559,6 +686,11 @@ async function startServer() {
     }
   });
 
+  // Unknown API paths get a JSON 404 instead of the SPA index.html
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'Not found' });
+  });
+
   // Vite dev middleware or production static build
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
@@ -574,8 +706,24 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`IRIDIUM663 Quant Lab server listening on port ${PORT}`);
+  // Final error handler: never leak stack traces, never crash on a rejected route promise.
+  app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    console.error('[server] route error:', err instanceof Error ? err.message : err);
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Internal server error' });
+  });
+
+  app.listen(PORT, HOST, () => {
+    console.log(`IRIDIUM663 Quant Lab server listening on http://${HOST}:${PORT}`);
+    if (HOST !== '127.0.0.1' && HOST !== 'localhost' && HOST !== '::1') {
+      console.warn(
+        '[security] HOST is not loopback: this terminal is reachable from your network. ' +
+          'Serve it only over HTTPS (reverse proxy) and make sure a strong password is configured.'
+      );
+    }
   });
 }
 

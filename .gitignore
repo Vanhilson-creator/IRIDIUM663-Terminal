@@ -9,3 +9,9 @@ coverage/
 data/
 *.local
 
+*.pem
+*.key
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log

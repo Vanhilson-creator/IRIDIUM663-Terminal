@@ -31,9 +31,22 @@
         "updatedAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "terminalSettings": {
+          "type": "object",
+          "description": "Terminal UI preferences (max 25 keys)."
+        },
+        "workspaceState": {
+          "type": "object",
+          "description": "Saved workspace layout (max 10 keys)."
         }
       },
-      "required": ["ownerId", "displayName", "createdAt", "updatedAt"]
+      "required": [
+        "ownerId",
+        "displayName",
+        "createdAt",
+        "updatedAt"
+      ]
     },
     "SavedStrategy": {
       "title": "SavedStrategy",
@@ -59,7 +72,11 @@
         },
         "timeframe": {
           "type": "string",
-          "enum": ["1D", "1H", "15M"]
+          "enum": [
+            "1D",
+            "1H",
+            "15M"
+          ]
         },
         "strategyType": {
           "type": "string",
@@ -78,7 +95,16 @@
           "format": "date-time"
         }
       },
-      "required": ["ownerId", "name", "symbol", "timeframe", "strategyType", "config", "createdAt", "updatedAt"]
+      "required": [
+        "ownerId",
+        "name",
+        "symbol",
+        "timeframe",
+        "strategyType",
+        "config",
+        "createdAt",
+        "updatedAt"
+      ]
     },
     "JournalRecord": {
       "title": "JournalRecord",
@@ -99,7 +125,10 @@
         },
         "side": {
           "type": "string",
-          "enum": ["LONG", "SHORT"]
+          "enum": [
+            "LONG",
+            "SHORT"
+          ]
         },
         "qty": {
           "type": "number"
@@ -122,7 +151,12 @@
         },
         "sessionTag": {
           "type": "string",
-          "enum": ["NY_OPEN", "NY_PM", "LONDON", "OVERNIGHT"]
+          "enum": [
+            "NY_OPEN",
+            "NY_PM",
+            "LONDON",
+            "OVERNIGHT"
+          ]
         },
         "notes": {
           "type": "string",
@@ -130,7 +164,11 @@
         },
         "source": {
           "type": "string",
-          "enum": ["AUTO_EXEC", "MANUAL", "REPLAY"]
+          "enum": [
+            "AUTO_EXEC",
+            "MANUAL",
+            "REPLAY"
+          ]
         },
         "tradeTimeMs": {
           "type": "number"
@@ -186,7 +224,11 @@
         },
         "timeframe": {
           "type": "string",
-          "enum": ["1D", "1H", "15M"]
+          "enum": [
+            "1D",
+            "1H",
+            "15M"
+          ]
         },
         "strategyType": {
           "type": "string",
@@ -258,7 +300,11 @@
         },
         "phase": {
           "type": "string",
-          "enum": ["EVAL", "PA", "FUNDED"]
+          "enum": [
+            "EVAL",
+            "PA",
+            "FUNDED"
+          ]
         },
         "accountSize": {
           "type": "number"
@@ -325,7 +371,7 @@
     },
     "PaperLedgerEvent": {
       "title": "PaperLedgerEvent",
-      "description": "Permanent paper brokerage funding or snapshot ledger record.",
+      "description": "Permanent, append-only paper brokerage funding or snapshot ledger record (no update, no delete).",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -336,7 +382,12 @@
         },
         "eventType": {
           "type": "string",
-          "enum": ["DEPOSIT", "WITHDRAWAL", "RESET", "SNAPSHOT"]
+          "enum": [
+            "DEPOSIT",
+            "WITHDRAWAL",
+            "RESET",
+            "SNAPSHOT"
+          ]
         },
         "amount": {
           "type": "number"
@@ -353,32 +404,51 @@
           "format": "date-time"
         }
       },
-      "required": ["ownerId", "eventType", "amount", "equityAfter", "note", "createdAt"]
+      "required": [
+        "ownerId",
+        "eventType",
+        "amount",
+        "equityAfter",
+        "note",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
     "/users/{userId}": {
-      "schema": { "$ref": "#/entities/UserProfile" },
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
       "description": "Private owner-only user workspace profile containing PII."
     },
     "/users/{userId}/strategies/{strategyId}": {
-      "schema": { "$ref": "#/entities/SavedStrategy" },
+      "schema": {
+        "$ref": "#/entities/SavedStrategy"
+      },
       "description": "Owner-isolated saved strategy presets."
     },
     "/users/{userId}/journal/{entryId}": {
-      "schema": { "$ref": "#/entities/JournalRecord" },
+      "schema": {
+        "$ref": "#/entities/JournalRecord"
+      },
       "description": "Owner-isolated permanent trade journal entries."
     },
     "/users/{userId}/backtests/{runId}": {
-      "schema": { "$ref": "#/entities/BacktestArchive" },
+      "schema": {
+        "$ref": "#/entities/BacktestArchive"
+      },
       "description": "Owner-isolated compact backtest run archive."
     },
     "/users/{userId}/propAccounts/{accountId}": {
-      "schema": { "$ref": "#/entities/TrackedPropAccount" },
+      "schema": {
+        "$ref": "#/entities/TrackedPropAccount"
+      },
       "description": "Owner-isolated multi-account prop firm tracker records."
     },
     "/users/{userId}/ledger/{ledgerId}": {
-      "schema": { "$ref": "#/entities/PaperLedgerEvent" },
+      "schema": {
+        "$ref": "#/entities/PaperLedgerEvent"
+      },
       "description": "Owner-isolated permanent paper account ledger entries."
     }
   }

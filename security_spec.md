@@ -6,7 +6,8 @@
 3. **No Blanket Reads or Client Delegation**: Every `allow get` and `allow list` verifies `isOwner(userId)` (and for `list`, `resource.data.ownerId == request.auth.uid`).
 4. **Path Variable Hardening**: Single-document operations validate `isValidId(id)` (`^[a-zA-Z0-9_\-]+$`, `size <= 128`).
 5. **Immutable Identity & Server Timestamps**: `ownerId` and `createdAt` cannot be modified on update. `createdAt == request.time` on create and `updatedAt == request.time` on update.
-6. **Strict Schema Keys & Boundaries**: `hasAll` + `hasOnly` on create, `affectedKeys().hasOnly(...)` + full validator on update, and explicit `.size()` checks on every string and map.
+6. **Append-only ledger**: `ledger` documents can be created but never updated or deleted by clients.
+7. **Strict Schema Keys & Boundaries**: `hasAll` + `hasOnly` on create, `affectedKeys().hasOnly(...)` + full validator on update, and explicit `.size()` checks on every string and map.
 
 ## 2. The "Dirty Dozen" Attack Payloads (Expected: PERMISSION_DENIED)
 1. **Cross-user read** of `/users/victimUid/journal/entry1` by `attackerUid`.
