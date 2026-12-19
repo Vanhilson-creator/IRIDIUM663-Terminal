@@ -1,0 +1,276 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global primitive helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSymbol(sym) {
+      return sym is string && sym.size() >= 1 && sym.size() <= 16 && sym.matches('^[A-Z0-9.\\-]+$');
+    }
+
+    function isValidTimeframe(tf) {
+      return tf in ['1D', '1H', '15M'];
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // 3. Entity Validation Blueprints (no resource/diff calls inside helpers)
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'email', 'defaultAccountSize', 'terminalSettings', 'workspaceState', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
+        && (!('defaultAccountSize' in data) || (data.defaultAccountSize is number && data.defaultAccountSize >= 0 && data.defaultAccountSize <= 100000000))
+        && (!('terminalSettings' in data) || (data.terminalSettings is map && data.terminalSettings.size() <= 25))
+        && (!('workspaceState' in data) || (data.workspaceState is map && data.workspaceState.size() <= 10))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedStrategy(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'symbol', 'timeframe', 'strategyType', 'config', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'symbol', 'timeframe', 'strategyType', 'config', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && isValidSymbol(data.symbol)
+        && isValidTimeframe(data.timeframe)
+        && data.strategyType is string && data.strategyType.size() >= 1 && data.strategyType.size() <= 40
+        && data.config is map && data.config.size() <= 30
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJournalRecord(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'symbol', 'side', 'qty', 'entryPrice', 'exitPrice',
+          'pnl', 'rMultiple', 'setupTag', 'sessionTag', 'notes', 'source',
+          'tradeTimeMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'symbol', 'side', 'qty', 'entryPrice', 'exitPrice',
+          'pnl', 'rMultiple', 'setupTag', 'sessionTag', 'notes', 'source',
+          'tradeTimeMs', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && isValidSymbol(data.symbol)
+        && data.side in ['LONG', 'SHORT']
+        && data.qty is number && data.qty > 0 && data.qty <= 1000000
+        && data.entryPrice is number && data.entryPrice >= 0 && data.entryPrice <= 10000000
+        && data.exitPrice is number && data.exitPrice >= 0 && data.exitPrice <= 10000000
+        && data.pnl is number && data.pnl >= -100000000 && data.pnl <= 100000000
+        && data.rMultiple is number && data.rMultiple >= -1000 && data.rMultiple <= 1000
+        && data.setupTag is string && data.setupTag.size() <= 48
+        && data.sessionTag in ['NY_OPEN', 'NY_PM', 'LONDON', 'OVERNIGHT']
+        && data.notes is string && data.notes.size() <= 600
+        && data.source in ['AUTO_EXEC', 'MANUAL', 'REPLAY']
+        && data.tradeTimeMs is number && data.tradeTimeMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBacktestArchive(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'symbol', 'timeframe', 'strategyType',
+          'totalReturnPct', 'sharpeRatio', 'maxDrawdownPct', 'winRatePct',
+          'profitFactor', 'totalTrades', 'finalEquity', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'symbol', 'timeframe', 'strategyType',
+          'totalReturnPct', 'sharpeRatio', 'maxDrawdownPct', 'winRatePct',
+          'profitFactor', 'totalTrades', 'finalEquity', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && isValidSymbol(data.symbol)
+        && isValidTimeframe(data.timeframe)
+        && data.strategyType is string && data.strategyType.size() >= 1 && data.strategyType.size() <= 40
+        && data.totalReturnPct is number
+        && data.sharpeRatio is number
+        && data.maxDrawdownPct is number
+        && data.winRatePct is number && data.winRatePct >= 0 && data.winRatePct <= 100
+        && data.profitFactor is number
+        && data.totalTrades is number && data.totalTrades >= 0 && data.totalTrades <= 1000000
+        && data.finalEquity is number
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPropAccount(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'firmName', 'label', 'phase', 'accountSize',
+          'currentBalance', 'highWaterMark', 'profitTarget', 'maxDrawdown',
+          'dailyLossLimit', 'bestDayPnl', 'consistencyPct', 'tradingDays',
+          'minTradingDays', 'copyGroup', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'firmName', 'label', 'phase', 'accountSize',
+          'currentBalance', 'highWaterMark', 'profitTarget', 'maxDrawdown',
+          'dailyLossLimit', 'bestDayPnl', 'consistencyPct', 'tradingDays',
+          'minTradingDays', 'copyGroup', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.firmName is string && data.firmName.size() >= 1 && data.firmName.size() <= 48
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 64
+        && data.phase in ['EVAL', 'PA', 'FUNDED']
+        && data.accountSize is number && data.accountSize > 0 && data.accountSize <= 10000000
+        && data.currentBalance is number && data.currentBalance >= 0 && data.currentBalance <= 100000000
+        && data.highWaterMark is number && data.highWaterMark >= 0 && data.highWaterMark <= 100000000
+        && data.profitTarget is number && data.profitTarget >= 0 && data.profitTarget <= 10000000
+        && data.maxDrawdown is number && data.maxDrawdown >= 0 && data.maxDrawdown <= 10000000
+        && data.dailyLossLimit is number && data.dailyLossLimit >= 0 && data.dailyLossLimit <= 10000000
+        && data.bestDayPnl is number && data.bestDayPnl >= -10000000 && data.bestDayPnl <= 10000000
+        && data.consistencyPct is number && data.consistencyPct >= 0 && data.consistencyPct <= 100
+        && data.tradingDays is number && data.tradingDays >= 0 && data.tradingDays <= 10000
+        && data.minTradingDays is number && data.minTradingDays >= 0 && data.minTradingDays <= 1000
+        && data.copyGroup is string && data.copyGroup.size() <= 32
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLedgerEvent(data, userId) {
+      return data.keys().hasAll(['ownerId', 'eventType', 'amount', 'equityAfter', 'note', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'eventType', 'amount', 'equityAfter', 'note', 'createdAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.eventType in ['DEPOSIT', 'WITHDRAWAL', 'RESET', 'SNAPSHOT']
+        && data.amount is number && data.amount >= -100000000 && data.amount <= 100000000
+        && data.equityAfter is number && data.equityAfter >= 0 && data.equityAfter <= 100000000
+        && data.note is string && data.note.size() <= 160
+        && data.createdAt is timestamp;
+    }
+
+    // 4. Owner-isolated user workspace profile (PII restricted strictly to owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'defaultAccountSize', 'terminalSettings', 'workspaceState', 'updatedAt']);
+      allow delete: if isValidId(userId) && isVerifiedOwner(userId);
+
+      // Saved strategy presets
+      match /strategies/{strategyId} {
+        allow get: if isValidId(userId) && isValidId(strategyId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(strategyId)
+          && isVerifiedOwner(userId)
+          && isValidSavedStrategy(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(strategyId)
+          && isVerifiedOwner(userId)
+          && isValidSavedStrategy(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'symbol', 'timeframe', 'strategyType', 'config', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(strategyId) && isVerifiedOwner(userId);
+      }
+
+      // Permanent trade journal
+      match /journal/{entryId} {
+        allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(entryId)
+          && isVerifiedOwner(userId)
+          && isValidJournalRecord(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(entryId)
+          && isVerifiedOwner(userId)
+          && isValidJournalRecord(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['setupTag', 'sessionTag', 'notes', 'rMultiple', 'pnl', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(entryId) && isVerifiedOwner(userId);
+      }
+
+      // Compact backtest archive (immutable snapshots after creation)
+      match /backtests/{runId} {
+        allow get: if isValidId(userId) && isValidId(runId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(runId)
+          && isVerifiedOwner(userId)
+          && isValidBacktestArchive(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(runId) && isVerifiedOwner(userId);
+      }
+
+      // Multi-account prop firm tracker
+      match /propAccounts/{accountId} {
+        allow get: if isValidId(userId) && isValidId(accountId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(accountId)
+          && isVerifiedOwner(userId)
+          && isValidPropAccount(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(accountId)
+          && isVerifiedOwner(userId)
+          && isValidPropAccount(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'firmName', 'label', 'phase', 'accountSize', 'currentBalance',
+            'highWaterMark', 'profitTarget', 'maxDrawdown', 'dailyLossLimit',
+            'bestDayPnl', 'consistencyPct', 'tradingDays', 'minTradingDays',
+            'copyGroup', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(accountId) && isVerifiedOwner(userId);
+      }
+
+      // Paper ledger events (immutable append-only audit trail)
+      match /ledger/{ledgerId} {
+        allow get: if isValidId(userId) && isValidId(ledgerId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(ledgerId)
+          && isVerifiedOwner(userId)
+          && isValidLedgerEvent(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(ledgerId) && isVerifiedOwner(userId);
+      }
+    }
+  }
+}

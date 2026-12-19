@@ -1,0 +1,385 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private owner profile metadata for cloud workspace synchronization.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "defaultAccountSize": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "displayName", "createdAt", "updatedAt"]
+    },
+    "SavedStrategy": {
+      "title": "SavedStrategy",
+      "description": "Saved custom strategy configuration or preset owned by a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "symbol": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9.\\-]+$"
+        },
+        "timeframe": {
+          "type": "string",
+          "enum": ["1D", "1H", "15M"]
+        },
+        "strategyType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "config": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "symbol", "timeframe", "strategyType", "config", "createdAt", "updatedAt"]
+    },
+    "JournalRecord": {
+      "title": "JournalRecord",
+      "description": "Permanent trade journal entry recorded manually or from execution/replay.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "symbol": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9.\\-]+$"
+        },
+        "side": {
+          "type": "string",
+          "enum": ["LONG", "SHORT"]
+        },
+        "qty": {
+          "type": "number"
+        },
+        "entryPrice": {
+          "type": "number"
+        },
+        "exitPrice": {
+          "type": "number"
+        },
+        "pnl": {
+          "type": "number"
+        },
+        "rMultiple": {
+          "type": "number"
+        },
+        "setupTag": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "sessionTag": {
+          "type": "string",
+          "enum": ["NY_OPEN", "NY_PM", "LONDON", "OVERNIGHT"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "source": {
+          "type": "string",
+          "enum": ["AUTO_EXEC", "MANUAL", "REPLAY"]
+        },
+        "tradeTimeMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "symbol",
+        "side",
+        "qty",
+        "entryPrice",
+        "exitPrice",
+        "pnl",
+        "rMultiple",
+        "setupTag",
+        "sessionTag",
+        "notes",
+        "source",
+        "tradeTimeMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BacktestArchive": {
+      "title": "BacktestArchive",
+      "description": "Compact archive snapshot of a completed strategy backtest.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "symbol": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9.\\-]+$"
+        },
+        "timeframe": {
+          "type": "string",
+          "enum": ["1D", "1H", "15M"]
+        },
+        "strategyType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "totalReturnPct": {
+          "type": "number"
+        },
+        "sharpeRatio": {
+          "type": "number"
+        },
+        "maxDrawdownPct": {
+          "type": "number"
+        },
+        "winRatePct": {
+          "type": "number"
+        },
+        "profitFactor": {
+          "type": "number"
+        },
+        "totalTrades": {
+          "type": "number"
+        },
+        "finalEquity": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "symbol",
+        "timeframe",
+        "strategyType",
+        "totalReturnPct",
+        "sharpeRatio",
+        "maxDrawdownPct",
+        "winRatePct",
+        "profitFactor",
+        "totalTrades",
+        "finalEquity",
+        "createdAt"
+      ]
+    },
+    "TrackedPropAccount": {
+      "title": "TrackedPropAccount",
+      "description": "Multi-account prop firm tracker entry (Apex, FundedNext, Topstep, etc.).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "firmName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "phase": {
+          "type": "string",
+          "enum": ["EVAL", "PA", "FUNDED"]
+        },
+        "accountSize": {
+          "type": "number"
+        },
+        "currentBalance": {
+          "type": "number"
+        },
+        "highWaterMark": {
+          "type": "number"
+        },
+        "profitTarget": {
+          "type": "number"
+        },
+        "maxDrawdown": {
+          "type": "number"
+        },
+        "dailyLossLimit": {
+          "type": "number"
+        },
+        "bestDayPnl": {
+          "type": "number"
+        },
+        "consistencyPct": {
+          "type": "number"
+        },
+        "tradingDays": {
+          "type": "number"
+        },
+        "minTradingDays": {
+          "type": "number"
+        },
+        "copyGroup": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "firmName",
+        "label",
+        "phase",
+        "accountSize",
+        "currentBalance",
+        "highWaterMark",
+        "profitTarget",
+        "maxDrawdown",
+        "dailyLossLimit",
+        "bestDayPnl",
+        "consistencyPct",
+        "tradingDays",
+        "minTradingDays",
+        "copyGroup",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PaperLedgerEvent": {
+      "title": "PaperLedgerEvent",
+      "description": "Permanent paper brokerage funding or snapshot ledger record.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "eventType": {
+          "type": "string",
+          "enum": ["DEPOSIT", "WITHDRAWAL", "RESET", "SNAPSHOT"]
+        },
+        "amount": {
+          "type": "number"
+        },
+        "equityAfter": {
+          "type": "number"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "eventType", "amount", "equityAfter", "note", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private owner-only user workspace profile containing PII."
+    },
+    "/users/{userId}/strategies/{strategyId}": {
+      "schema": { "$ref": "#/entities/SavedStrategy" },
+      "description": "Owner-isolated saved strategy presets."
+    },
+    "/users/{userId}/journal/{entryId}": {
+      "schema": { "$ref": "#/entities/JournalRecord" },
+      "description": "Owner-isolated permanent trade journal entries."
+    },
+    "/users/{userId}/backtests/{runId}": {
+      "schema": { "$ref": "#/entities/BacktestArchive" },
+      "description": "Owner-isolated compact backtest run archive."
+    },
+    "/users/{userId}/propAccounts/{accountId}": {
+      "schema": { "$ref": "#/entities/TrackedPropAccount" },
+      "description": "Owner-isolated multi-account prop firm tracker records."
+    },
+    "/users/{userId}/ledger/{ledgerId}": {
+      "schema": { "$ref": "#/entities/PaperLedgerEvent" },
+      "description": "Owner-isolated permanent paper account ledger entries."
+    }
+  }
+}

@@ -1,0 +1,286 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "IBM Plex Sans", "Arial", "Helvetica Neue", "Liberation Sans", sans-serif;
+  --font-sans: "IBM Plex Sans", "Arial", "Helvetica Neue", "Liberation Sans", sans-serif;
+  --font-mono: "IBM Plex Mono", "Consolas", "Liberation Mono", "Courier New", monospace;
+}
+
+:root {
+  --bb-black: #040507;
+  --bb-panel: #090b0e;
+  --bb-panel-alt: #11151b;
+  --bb-border: #2a313d;
+  --bb-border-amber: #8a560e;
+  --bb-amber: #ff9900;
+  --bb-amber-bright: #ffaa22;
+  --bb-yellow: #ffd400;
+  --bb-blue: #38bdf8;
+  --bb-green: #4af6c3;
+  --bb-green-strong: #00d26a;
+  --bb-red: #ff433d;
+  --bb-text: #f3f4f6;
+  --bb-muted: #b8bec9;
+}
+
+@layer base {
+  html {
+    font-size: 14px;
+    background-color: #040507;
+    color: #f3f4f6;
+    font-family: "IBM Plex Sans", "Arial", "Helvetica Neue", "Liberation Sans", sans-serif;
+    text-rendering: geometricPrecision;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body,
+  #root {
+    background-color: #040507;
+    color: #f3f4f6;
+    font-family: "IBM Plex Sans", "Arial", "Helvetica Neue", "Liberation Sans", sans-serif;
+    font-size: 12.5px;
+    line-height: 1.38;
+    letter-spacing: 0.008em;
+    min-height: 100vh;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: "IBM Plex Sans", "Arial", "Helvetica Neue", "Liberation Sans", sans-serif;
+    letter-spacing: 0.04em;
+    font-weight: 700;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-family: "IBM Plex Mono", "Consolas", "Liberation Mono", monospace;
+    border-radius: 2px;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 1.5px solid #ff9900;
+    outline-offset: 1px;
+  }
+
+  /* Wall Street minimum legibility floor — crisp & effortless to scan */
+  .text-\[8px\],
+  .text-\[9px\],
+  .text-\[10px\] {
+    font-size: 11px;
+    line-height: 1.3;
+  }
+
+  .text-\[10\.5px\] {
+    font-size: 11.25px;
+    line-height: 1.32;
+  }
+
+  .text-\[11px\] {
+    font-size: 11.75px;
+    line-height: 1.35;
+  }
+
+  /* Elevate dim muted labels to crisp institutional silver-champagne contrast */
+  .text-\[\#5B482C\],
+  .text-\[\#6E5634\],
+  .text-\[\#7A623F\],
+  .text-\[\#7C633E\],
+  .text-\[\#7D6644\] {
+    color: #c7bba4;
+  }
+
+  .text-\[\#8C734B\],
+  .text-\[\#9E845E\],
+  .text-\[\#A88654\] {
+    color: #d4cab6;
+  }
+
+  .placeholder-\[\#5B482C\]::placeholder,
+  .placeholder-\[\#8F826B\]::placeholder {
+    color: #9ca3af;
+  }
+
+  /* Institutional dark panel surfaces & crisp hairline borders */
+  .bg-\[\#080808\] {
+    background-color: #090b0e;
+  }
+
+  .border-\[\#261D10\],
+  .border-\[\#1E170C\],
+  .border-\[\#221A0E\] {
+    border-color: #262c37;
+  }
+
+  .border-\[\#3B2B14\],
+  .border-\[\#3B280E\] {
+    border-color: #3a4252;
+  }
+
+  input,
+  select,
+  textarea {
+    color: #f9fafb;
+  }
+
+  input:hover,
+  select:hover {
+    border-color: #6b7280;
+  }
+
+  table th {
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  table tbody tr:hover {
+    background-color: rgba(255, 153, 0, 0.055);
+  }
+
+  /* Crisp institutional scrollbars */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #06080a;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #374151;
+    border-radius: 1px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #ff9900;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* High-Class Wall Street Tactile Keycap Buttons */
+.bb-keycap {
+  font-family: "IBM Plex Mono", "Consolas", monospace;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  border-radius: 2px;
+  transition: filter 120ms ease, border-color 120ms ease, transform 80ms ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+
+.bb-keycap:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+
+.bb-keycap:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+/* Smooth GPU-composited right-to-left live ticker tape */
+@keyframes bb-marquee-scroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.bb-marquee-wrap {
+  width: 100%;
+  overflow: hidden;
+  position: relative;
+}
+
+.bb-marquee-track {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  width: max-content;
+  will-change: transform;
+  animation: bb-marquee-scroll 28s linear infinite;
+}
+
+.bb-marquee-wrap:hover .bb-marquee-track,
+.bb-marquee-wrap.bb-marquee-paused .bb-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bb-marquee-track {
+    animation: bb-marquee-scroll 55s linear infinite;
+  }
+}
+
+/* User-configurable workspace density (Settings -> Workspace Density) */
+[data-density="COMPACT"] main > div {
+  padding: 0.65rem;
+  gap: 0.65rem;
+}
+
+[data-density="STANDARD"] main > div {
+  padding: 1rem;
+  gap: 1rem;
+}
+
+[data-density="STANDARD"] table td,
+[data-density="STANDARD"] table th {
+  padding-top: 0.55rem;
+  padding-bottom: 0.55rem;
+}
+
+/* Printable Daily Session Review Report */
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  html,
+  body,
+  #root {
+    background: #ffffff !important;
+    color: #111111 !important;
+    font-size: 11px !important;
+  }
+
+  header,
+  nav,
+  .bb-marquee-wrap,
+  .bb-no-print {
+    display: none !important;
+  }
+
+  main > div {
+    padding: 0 !important;
+    gap: 8px !important;
+  }
+
+  .bb-print-area {
+    background: #ffffff !important;
+    color: #111111 !important;
+    border: 1px solid #222222 !important;
+    box-shadow: none !important;
+    page-break-inside: avoid;
+  }
+
+  .bb-print-area * {
+    background: transparent !important;
+    color: #111111 !important;
+    border-color: #cccccc !important;
+    box-shadow: none !important;
+  }
+
+  .bb-print-area textarea {
+    border: 1px solid #999999 !important;
+    min-height: 80px !important;
+  }
+}

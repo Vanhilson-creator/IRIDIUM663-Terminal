@@ -1,0 +1,165 @@
+================================================================
+  IRIDIUM663 QUANT LAB - HOW TO INSTALL & RUN ON YOUR PC
+================================================================
+
+Thank you for using IRIDIUM663 Quant Lab.
+Follow the steps below to install, secure, and run your terminal
+on Windows, macOS, or Linux.
+
+
+----------------------------------------------------------------
+1. REQUIREMENTS (ONE-TIME)
+----------------------------------------------------------------
+- Node.js LTS (v20 or newer)
+  Download here: https://nodejs.org
+  (During installation on Windows, keep default options checked.)
+
+- Optional: Git (if you want to clone/update directly from GitHub)
+  Download here: https://git-scm.com/downloads
+
+
+----------------------------------------------------------------
+2. GET THE FILES FROM GITHUB
+----------------------------------------------------------------
+Option A (ZIP Download - easiest):
+  1. Open your GitHub repository page in your browser.
+  2. Click the green "Code" button -> "Download ZIP".
+  3. Extract the ZIP folder somewhere easy to find
+     (example: C:\IRIDIUM663).
+
+Option B (Git Clone - recommended for easy updates later):
+  Open Command Prompt / Terminal and run:
+    git clone https://github.com/YOUR-USERNAME/YOUR-REPO.git
+    cd YOUR-REPO
+
+
+----------------------------------------------------------------
+3. INSTALL & START ON WINDOWS
+----------------------------------------------------------------
+1. Open the extracted project folder.
+2. Double-click:  install-and-start-windows.bat
+   This automatically:
+     - Checks that Node.js is installed
+     - Creates your private ".env" file from ".env.example"
+     - Installs all required packages (takes 1-2 minutes once)
+     - Builds the production terminal bundle
+     - Starts the server on http://localhost:3000
+     - Opens your web browser automatically
+
+3. Keep the black command window open while using the terminal.
+   Press Ctrl+C in that window when you want to stop the server.
+
+4. FOR EVERYDAY USE AFTER FIRST INSTALL:
+   Double-click:  start-terminal-windows.bat
+   (Starts instantly without reinstalling packages.)
+
+
+----------------------------------------------------------------
+4. INSTALL & START ON MAC / LINUX
+----------------------------------------------------------------
+Open Terminal inside the project folder and run:
+
+  chmod +x install-and-start-mac-linux.sh
+  ./install-and-start-mac-linux.sh
+
+Then open http://localhost:3000 in Chrome or Edge.
+
+
+----------------------------------------------------------------
+5. INSTALL AS A DESKTOP APP WINDOW (CHROME / EDGE)
+----------------------------------------------------------------
+Once the terminal is open at http://localhost:3000 in Chrome or
+Edge:
+  1. Click the amber "INSTALL" button in the top-right bar
+     (or click the Install icon in the right side of the browser
+     address bar).
+  2. Confirm "Install".
+  3. IRIDIUM663 will now launch in its own standalone window with
+     a Desktop / Taskbar icon like a native application.
+
+
+----------------------------------------------------------------
+6. PASSWORD & AUTO-LOCK SECURITY
+----------------------------------------------------------------
+- First launch: You will see the FIRST-RUN SECURITY SETUP screen.
+  Choose a master password (minimum 6 characters).
+- Your password is hashed on your local server using salted
+  scrypt encryption and saved in:  data\auth-lock.json
+- Optional override: You can also set TERMINAL_PASSWORD=YourPass
+  inside your local ".env" file (never upload ".env" to GitHub).
+- Session behavior:
+    * Stays unlocked while you trade, switch tabs, refresh, or
+      if the server restarts mid-session.
+    * Locks ONLY when:
+        1. You click "LOCK" -> "LOCK TERMINAL NOW"
+        2. Your PC sleeps / screen turns off
+        3. You close the browser tab / app window
+- To enable exact Windows Win+L / display-off locking:
+    Click "LOCK" in the top bar -> click
+    "ENABLE EXACT OS SCREEN-LOCK DETECTION".
+- To change your password:
+    Click "LOCK" in the top bar -> "CHANGE MASTER PASSWORD".
+- Brute-force protection:
+    5 consecutive wrong passwords lock login for 5 minutes.
+
+
+----------------------------------------------------------------
+7. OPTIONAL: CONNECTING PERSONAL BROKERS
+----------------------------------------------------------------
+Never commit ".env" or the "data/" folder to a public GitHub repo.
+Both are already ignored in ".gitignore".
+
+Inside the terminal, open [F8] CONN to configure:
+  - Exness (Personal MT5 FX/Metals/Indices bridge)
+  - AvaFutures (MT5 / CQG futures bridge)
+  - Interactive Brokers (IBKR Client Portal Gateway)
+  - Alpaca (Paper & Live equities/ETFs/crypto)
+  - OANDA v20 (Practice & Live FX)
+  - Rithmic Futures
+
+You can also place API keys inside your local ".env" file.
+
+
+----------------------------------------------------------------
+8. HOW TO UPDATE LATER FROM GITHUB
+----------------------------------------------------------------
+If you cloned with Git:
+  1. Close the running server window (Ctrl+C).
+  2. Run:  git pull
+  3. Double-click:  install-and-start-windows.bat
+     (Mac/Linux: ./install-and-start-mac-linux.sh)
+
+If you downloaded a ZIP:
+  1. Copy your existing ".env" file and "data" folder somewhere safe.
+  2. Extract the new ZIP.
+  3. Paste ".env" and "data" back into the new folder (this keeps
+     your saved master password and settings).
+  4. Double-click:  install-and-start-windows.bat
+
+
+----------------------------------------------------------------
+9. TROUBLESHOOTING
+----------------------------------------------------------------
+- "Node.js is not installed":
+    Install Node.js LTS from https://nodejs.org, restart your PC
+    if needed, and run the installer script again.
+
+- "Port 3000 is already in use":
+    Close any older IRIDIUM663 black command window, then run
+    start-terminal-windows.bat again.
+
+- "Forgot my password" (local PC only):
+    1. Stop the server (Ctrl+C).
+    2. Delete the file:  data\auth-lock.json
+    3. Delete the file:  data\sessions.json  (if present)
+    4. Start the server again and create a new master password.
+    (Note: If TERMINAL_PASSWORD is set inside .env, update or
+     remove that line in .env instead.)
+
+- Install button not showing inside preview frame:
+    Browsers block the one-click install prompt inside embedded
+    frames. Open http://localhost:3000 directly in Chrome or Edge.
+
+================================================================
+  IRIDIUM663 QUANT LAB - LOCAL DESKTOP INSTALLATION GUIDE
+================================================================
