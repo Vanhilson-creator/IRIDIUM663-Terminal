@@ -15,7 +15,7 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png'],
         manifest: {
           id: '/',
-          name: 'IRIDIUM663 Quant Lab',
+          name: 'IRIDIUM663 TERMINAL',
           short_name: 'IRIDIUM663',
           description: 'Bloomberg-inspired quantitative analysis, backtesting, charting, and execution terminal.',
           theme_color: '#FF9900',

@@ -1,5 +1,5 @@
 {
-  "name": "IRIDIUM663 Quant Lab",
+  "name": "IRIDIUM663 TERMINAL",
   "description": "Bloomberg-inspired quantitative analysis, strategy backtesting, model building, and algorithmic trading terminal with Interactive Brokers and Alpaca integration.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
